@@ -27,6 +27,7 @@ bool intlora = true;
 std::vector<String> messages;
 int scrollOffset = 0;
 const int maxMessages = 19;
+const int maxHistory  = 30;
 
 struct LoRaPreset {
     const char *name;
@@ -192,6 +193,8 @@ bool sendLoraMessage(String &payload) {
     return true;
 }
 
+static void pushMessage(const String &m);
+
 void reciveMessage() {
     if (!loraPacketReceived || !intlora) return;
     loraInterruptEnabled = false;
@@ -203,12 +206,7 @@ void reciveMessage() {
     if (state == RADIOLIB_ERR_NONE) {
         rcvmsg = loraPresets[loraPreset].zeroProtocol ? lora_zero::decode(incoming) : incoming;
         Serial.println("Recived:" + rcvmsg);
-        File file = LittleFS.open("/chats.txt", "a");
-        file.println(rcvmsg);
-        file.close();
-        messages.push_back(rcvmsg);
-        if (messages.size() > maxMessages) { scrollOffset = messages.size() - maxMessages; }
-        update = true;
+        pushMessage(rcvmsg);
     } else {
         Serial.printf("LoRa read failed: %d\n", state);
     }
@@ -247,14 +245,36 @@ void loadMessages() {
     File file = LittleFS.open("/chats.txt", "r");
     while (file.available()) {
         String line = file.readStringUntil('\n');
-        messages.push_back(line);
+        line.trim();
+        if (line.length() > 0) messages.push_back(line);
     }
     file.close();
-    if (messages.size() > maxMessages) {
-        scrollOffset = messages.size() - maxMessages;
-    } else {
-        scrollOffset = 0;
+    // trim to last maxHistory and rewrite file if needed
+    if ((int)messages.size() > maxHistory) {
+        messages.erase(messages.begin(), messages.begin() + (messages.size() - maxHistory));
+        File f = LittleFS.open("/chats.txt", "w");
+        for (const auto &line : messages) f.println(line);
+        f.close();
     }
+    scrollOffset = ((int)messages.size() > maxMessages) ? (int)messages.size() - maxMessages : 0;
+}
+
+// Adds a message to the in-memory buffer and file, rotating oldest out when maxHistory is reached.
+static void pushMessage(const String &m) {
+    messages.push_back(m);
+    if ((int)messages.size() > maxHistory) {
+        messages.erase(messages.begin());
+        // rewrite file with current history (keeps file bounded)
+        File f = LittleFS.open("/chats.txt", "w");
+        for (const auto &line : messages) f.println(line);
+        f.close();
+    } else {
+        File f = LittleFS.open("/chats.txt", "a");
+        f.println(m);
+        f.close();
+    }
+    if ((int)messages.size() > maxMessages) scrollOffset = (int)messages.size() - maxMessages;
+    update = true;
 }
 
 // optional call funcs
@@ -298,13 +318,7 @@ void sendmsg() {
         return;
     }
     tft.fillScreen(TFT_BLACK);
-    update = true;
-    File file = LittleFS.open("/chats.txt", "a");
-    file.println(msg);
-    file.close();
-
-    messages.push_back(msg);
-    if (messages.size() > maxMessages) { scrollOffset = messages.size() - maxMessages; }
+    pushMessage(msg);
     msg = "";
 }
 
