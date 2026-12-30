@@ -1,5 +1,6 @@
 #if !defined(LITE_VERSION)
 #include "LoRaRF.h"
+#include "LoRaZeroProtocol.h"
 #include "WString.h"
 #include "core/bus_HAL.h"
 #include "core/config.h"
@@ -27,10 +28,23 @@ std::vector<String> messages;
 int scrollOffset = 0;
 const int maxMessages = 19;
 
-#define spreadingFactor 9
-#define SignalBandwidth 31.25E3
-#define codingRateDenominator 8
-#define preambleLength 8
+struct LoRaPreset {
+    const char *name;
+    uint8_t spreadingFactor;
+    float bandwidthKhz;
+    uint8_t codingRate;
+    uint16_t preamble;
+    uint8_t syncWord;
+    bool zeroProtocol;
+};
+
+// Index is stored in /lora_settings.json as "LoRa_Preset". Do not reorder.
+const LoRaPreset loraPresets[] = {
+    {"Bruce",         9,  31.25f, 8, 8,  0x12, false},
+    {"CardputerZero", 12, 125.0f, 5, 20, 0x34, true },
+};
+const int loraPresetCount = sizeof(loraPresets) / sizeof(loraPresets[0]);
+int loraPreset = 0;
 
 int contentWidth = tftWidth - 20;
 int yStart = 35;
@@ -120,24 +134,27 @@ bool startLoraRadio(float bandMHz) {
     }
     loraModule = new Module(getLoraCsPin(), irqPin, getLoraResetPin(), busyPin, *loraSpi);
 
+    const LoRaPreset &preset = loraPresets[loraPreset];
     int state = RADIOLIB_ERR_NONE;
     if (loraRadioVariant == LoRaRadioVariant::SX1276) {
         lora1276 = new SX1276(loraModule);
         state = lora1276->begin(bandMHz);
         if (state == RADIOLIB_ERR_NONE) { lora1276->setDio0Action(onLoraPacket, CHANGE); }
-        if (state == RADIOLIB_ERR_NONE) state = lora1276->setSpreadingFactor(spreadingFactor);
-        if (state == RADIOLIB_ERR_NONE) state = lora1276->setBandwidth(SignalBandwidth / 1000.0);
-        if (state == RADIOLIB_ERR_NONE) state = lora1276->setCodingRate(codingRateDenominator);
-        if (state == RADIOLIB_ERR_NONE) state = lora1276->setPreambleLength(preambleLength);
+        if (state == RADIOLIB_ERR_NONE) state = lora1276->setSpreadingFactor(preset.spreadingFactor);
+        if (state == RADIOLIB_ERR_NONE) state = lora1276->setBandwidth(preset.bandwidthKhz);
+        if (state == RADIOLIB_ERR_NONE) state = lora1276->setCodingRate(preset.codingRate);
+        if (state == RADIOLIB_ERR_NONE) state = lora1276->setPreambleLength(preset.preamble);
+        if (state == RADIOLIB_ERR_NONE) state = lora1276->setSyncWord(preset.syncWord);
         if (state == RADIOLIB_ERR_NONE) state = lora1276->startReceive();
     } else {
         lora1262 = new SX1262(loraModule);
         state = lora1262->begin(bandMHz);
         if (state == RADIOLIB_ERR_NONE) { lora1262->setDio1Action(onLoraPacket); }
-        if (state == RADIOLIB_ERR_NONE) state = lora1262->setSpreadingFactor(spreadingFactor);
-        if (state == RADIOLIB_ERR_NONE) state = lora1262->setBandwidth(SignalBandwidth / 1000.0);
-        if (state == RADIOLIB_ERR_NONE) state = lora1262->setCodingRate(codingRateDenominator);
-        if (state == RADIOLIB_ERR_NONE) state = lora1262->setPreambleLength(preambleLength);
+        if (state == RADIOLIB_ERR_NONE) state = lora1262->setSpreadingFactor(preset.spreadingFactor);
+        if (state == RADIOLIB_ERR_NONE) state = lora1262->setBandwidth(preset.bandwidthKhz);
+        if (state == RADIOLIB_ERR_NONE) state = lora1262->setCodingRate(preset.codingRate);
+        if (state == RADIOLIB_ERR_NONE) state = lora1262->setPreambleLength(preset.preamble);
+        if (state == RADIOLIB_ERR_NONE) state = lora1262->setSyncWord(preset.syncWord);
         if (state == RADIOLIB_ERR_NONE) state = lora1262->startReceive();
     }
 
@@ -184,7 +201,7 @@ void reciveMessage() {
                     ? lora1262->readData(incoming)
                     : (lora1276 ? lora1276->readData(incoming) : -1);
     if (state == RADIOLIB_ERR_NONE) {
-        rcvmsg = incoming;
+        rcvmsg = loraPresets[loraPreset].zeroProtocol ? lora_zero::decode(incoming) : incoming;
         Serial.println("Recived:" + rcvmsg);
         File file = LittleFS.open("/chats.txt", "a");
         file.println(rcvmsg);
@@ -257,12 +274,26 @@ void sendmsg() {
         update = true;
         return;
     }
-    msg = keyboard(msg, 256, "Message:");
-    if (msg == "\x1B") return;
-    msg = String(displayName) + ": " + msg;
-    if (msg == "") return;
+    const bool zeroProtocol = loraPresets[loraPreset].zeroProtocol;
+    msg = keyboard(msg, zeroProtocol ? lora_zero::MAX_TEXT : 256, "Message:");
+    if (msg == "\x1B" || msg == "") {
+        msg = "";
+        update = true;
+        return;
+    }
+    if (zeroProtocol && msg.length() > lora_zero::MAX_TEXT) {
+        displayError("Message too long");
+        update = true;
+        return;
+    }
+    const String sender = zeroProtocol ? lora_zero::cleanNick(displayName) : displayName;
+    const String text = msg;
+    msg = sender + ": " + text;
+    String payload = msg;
+    if (zeroProtocol) payload = lora_zero::encode(sender, text);
     Serial.println(msg);
-    if (!sendLoraMessage(msg)) {
+    if (!sendLoraMessage(payload)) {
+        msg = "";
         update = true;
         return;
     }
@@ -401,6 +432,8 @@ void lorachat() {
     displayName = doc["LoRa_Name"].as<String>();
     double BAND = doc["LoRa_Frequency"].as<String>().toDouble();
     file.close();
+    loraPreset = doc["LoRa_Preset"] | 0;
+    if (loraPreset < 0 || loraPreset >= loraPresetCount) loraPreset = 0;
     selectRadioVariant(doc);
     float bandMHz = (BAND > 1000) ? BAND / 1000000.0f : BAND;
     if (bandMHz <= 0) {
@@ -416,7 +449,7 @@ void lorachat() {
         " CS:" + String(bruceConfigPins.LoRa_bus.cs) + " RST:" + String(getLoraResetPin()) +
         " IRQ:" + String(getLoraIrqPin()) + "BAND: " + String(bandMHz) +
         "MHz Radio: " + ((loraRadioVariant == LoRaRadioVariant::SX1262) ? "SX1262" : "SX1276") +
-        " DisplayName:  " + displayName
+        " Preset: " + loraPresets[loraPreset].name + " DisplayName:  " + displayName
     );
 
     if (!startLoraRadio(bandMHz)) {
@@ -440,6 +473,35 @@ void changeusername() {
     deserializeJson(doc, file);
     file.close();
     doc["LoRa_Name"] = username;
+    file = LittleFS.open("/lora_settings.json", "w");
+    serializeJson(doc, file);
+    file.close();
+}
+
+void chpreset() {
+    JsonDocument doc;
+    File file = LittleFS.open("/lora_settings.json", "r");
+    if (file) {
+        deserializeJson(doc, file);
+        file.close();
+    }
+
+    int current = doc["LoRa_Preset"] | 0;
+    if (current < 0 || current >= loraPresetCount) current = 0;
+    std::vector<Option> presetOptions;
+    for (int i = 0; i < loraPresetCount; ++i) presetOptions.push_back({loraPresets[i].name, []() {}});
+    int selected = loopOptions(presetOptions, MENU_TYPE_SUBMENU, "LoRa Preset", current);
+    if (selected < 0 || selected >= loraPresetCount) return;
+
+    doc["LoRa_Preset"] = selected;
+    if (loraPresets[selected].zeroProtocol) {
+        doc["LoRa_Frequency"] = "904750000.00"; // BR_902 in the CardputerZero app
+        doc["LoRa_Radio"] = "SX1262";
+    }
+    if (!doc["LoRa_Frequency"].is<const char *>()) doc["LoRa_Frequency"] = "434500000.00";
+    if (!doc["LoRa_Radio"].is<const char *>()) doc["LoRa_Radio"] = "SX1276";
+    if (!doc["LoRa_Name"].is<const char *>()) doc["LoRa_Name"] = "BruceTest";
+
     file = LittleFS.open("/lora_settings.json", "w");
     serializeJson(doc, file);
     file.close();

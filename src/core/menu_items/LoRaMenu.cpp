@@ -9,6 +9,7 @@ void LoRaMenu::optionsMenu() {
         {"Chat",             []() { lorachat(); }      },
         {"Change username",  []() { changeusername(); }},
         {"Change Frequency", []() { chfreq(); }        },
+        {"Change Preset",    []() { chpreset(); }      },
     };
     addOptionToMainMenu();
     String txt = "LoRa";
