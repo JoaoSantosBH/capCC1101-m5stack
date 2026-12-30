@@ -1,7 +1,17 @@
 # Resumo do Trabalho — Bruce Custom (M5Stack Cardputer-Adv)
 
-**Branches:** `cap-cc1101` (principal) | `adv3in1` (perfil ADV 3in1)
 **Repo remoto:** `jomar` → `https://github.com/JoaoSantosBH/capCC1101-m5stack.git`
+**Binário gerado:** `BruceCustomJomar.jomar` → renomear para `.bin` ao copiar para o SD
+**Compilar:** `pio run -e m5stack-cardputer` dentro de `BruceCustom/bruce/`
+
+## Branches
+
+| Branch | O que é |
+|---|---|
+| `cap-cc1101` | Branch principal — base de todas as features |
+| `adv3in1` | Branch do profile ADV 3in1 (JosephCGS) — derivada de `cap-cc1101` |
+
+**Hardware alvo:** M5Stack Cardputer-Adv com teclado TCA8418, codec ES8311, amplificador NS4168.
 
 ---
 
@@ -106,6 +116,35 @@ Task FreeRTOS dedicada (`uiBeepTask`) em `src/modules/others/audio.cpp`:
 
 ---
 
+## 6. LoRa — CardputerZero Preset ✅ (adv3in1, 2024-12-30)
+
+Permite que o Bruce no profile ADV 3in1 comunique via chat LoRa com o app nativo do CardputerZero.
+
+**Problema:** os dois rádios (ambos SX1262) usavam configurações incompatíveis:
+
+| Parâmetro | Bruce | CardputerZero |
+|---|---|---|
+| Frequência | 434,5 MHz | 904,75 MHz |
+| SF | 9 | 12 |
+| BW | 31,25 kHz | 125 kHz |
+| Coding rate | 4/8 | 4/5 |
+| Preâmbulo | 8 | 20 |
+| Sync word | `0x12` | `0x34` |
+| Formato mensagem | `nome: texto` | `[0x80\|nicklen][nick][texto]` |
+
+**Solução:** sistema de presets em **LoRa → Change Preset** (Bruce / CardputerZero), persistido em `/lora_settings.json` como `LoRa_Preset`. Ao escolher CardputerZero, grava automaticamente 904,75 MHz e SX1262.
+
+**Para usar:**
+1. No Zero: app LoRa 1.0.3+, região BR_902
+2. No Adv: profile ADV 3in1 → LoRa → Change Preset → CardputerZero → Chat → SX1262
+
+**Limites conhecidos:**
+- Nome cortado a 10 chars, sem acentos no preset CardputerZero
+- Voltar ao preset Bruce não restaura a frequência antiga (ajustar em Change Frequency)
+- Latência: ~1,5 s por mensagem curta, ~5,3 s para 127 bytes
+
+---
+
 ## 7. Mapa de Ficheiros Modificados
 
 | Ficheiro | Branch | O que muda |
@@ -115,7 +154,11 @@ Task FreeRTOS dedicada (`uiBeepTask`) em `src/modules/others/audio.cpp`:
 | `boards/m5stack-cardputer/m5stack-cardputer.ini` | cap-cc1101 | Build flags, pin defines |
 | `include/interface.h` | adv3in1 | `adv_flush/release/restore` |
 | `src/core/menu_items/HWProfileMenu.cpp` | ambas | Menu perfis (5 entradas + reboot ADV) |
+| `src/core/menu_items/LoRaMenu.h` | adv3in1 | Declara `chpreset()` |
+| `src/core/menu_items/LoRaMenu.cpp` | adv3in1 | Item "Change Preset" |
 | `src/core/menu_items/NRF24.cpp` | adv3in1 | `nrfRun()` wrapper |
+| `src/modules/lora/LoRaRF.cpp` | adv3in1 | Presets, sync word, encode/decode, `chpreset()` |
+| `src/modules/lora/LoRaZeroProtocol.h` | adv3in1 | Protocolo CardputerZero (ficheiro novo) |
 | `src/modules/NRF24/nrf_common.cpp` | ambas | Deasserta CC1101 CS antes de init |
 | `src/modules/rf/rf_utils.cpp` | cap-cc1101 | `isCapCC1101()` + `capCC1101SetBand()` |
 | `src/core/wifi/wifi_common.cpp` | cap-cc1101 | `wifiPasswordFromSD()` |
@@ -125,4 +168,11 @@ Task FreeRTOS dedicada (`uiBeepTask`) em `src/modules/others/audio.cpp`:
 | `src/core/sd_functions.cpp` | cap-cc1101 | Yield temporal, fix M5Launcher, defaults SD |
 | `src/modules/gps/gps_tracker.cpp` | cap-cc1101 | Fix phantom Esc |
 | `src/modules/gps/wardriving.cpp` | cap-cc1101 | Fix phantom Esc |
-| `src/modules/lora/LoRaRF.cpp` | cap-cc1101 | Username chat = JomarOLider |
+
+---
+
+## Documentação adicional
+
+- `docs/CUSTOMIZACOES.md` — referência detalhada de cada customização
+- `docs/CAP_CC1101_CONTEXT.md` — contexto específico do Cap CC1101
+- `/Users/joaosantos/Documents/cardputer/docs/LORA_BRUCE_CARDPUTERZERO.md` — patch LoRa CardputerZero com checklist de testes
