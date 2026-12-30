@@ -171,8 +171,37 @@ Permite que o Bruce no profile ADV 3in1 comunique via chat LoRa com o app nativo
 
 ---
 
+## SD Card — ficheiros de suporte
+
+Pasta `sdcard/` na raiz do repo. Copiar para a raiz do cartão SD conforme necessário.
+
+| Ficheiro | O que é | Git |
+|---|---|---|
+| `sdcard/wifi.conf.example` | Template de credenciais WiFi — renomear para `wifi.conf` | ✅ tracked |
+| `sdcard/wifi.conf` | Credenciais reais | ❌ gitignored |
+| `sdcard/defaults.conf` | Preferências de boot (volume, brilho, cores) | ❌ gitignored |
+| `sdcard/*.bin` / `*.jomar` | Binários compilados | ❌ gitignored |
+
+Formato do `wifi.conf`:
+```
+ssid=NOME_DA_REDE
+password=PASSWORD
+```
+
+Formato do `defaults.conf`:
+```
+soundVolume=50
+bright=60
+dimmerSet=30
+priColor=FD20
+bgColor=0000
+ledColor=FF6600
+```
+
+---
+
 ## Documentação adicional
 
 - `docs/CUSTOMIZACOES.md` — referência detalhada de cada customização
 - `docs/CAP_CC1101_CONTEXT.md` — contexto específico do Cap CC1101
-- `/Users/joaosantos/Documents/cardputer/docs/LORA_BRUCE_CARDPUTERZERO.md` — patch LoRa CardputerZero com checklist de testes
+- `docs/LORA_BRUCE_CARDPUTERZERO.md` — patch LoRa CardputerZero com checklist de testes
