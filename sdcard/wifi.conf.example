@@ -1,0 +1,5 @@
+# WiFi credentials for automatic connection.
+# Copy this file to the root of the SD card as "wifi.conf" and fill in your credentials.
+# Bruce will try this password automatically before prompting via keyboard.
+ssid=YOUR_SSID
+password=YOUR_PASSWORD

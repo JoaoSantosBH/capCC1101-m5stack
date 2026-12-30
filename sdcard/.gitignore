@@ -1,0 +1,9 @@
+# Compiled firmware binaries — large files, built from source via "pio run"
+*.bin
+*.jomar
+
+# WiFi credentials — sensitive, never commit
+wifi.conf
+
+# defaults.conf may contain personal preferences
+defaults.conf

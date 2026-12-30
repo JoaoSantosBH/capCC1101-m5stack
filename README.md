@@ -1,25 +1,57 @@
 ![Bruce Main Menu](./media/pictures/bruce_banner.jpg)
 
-# :shark: Bruce — Custom Build: Cap CC1101 / Cap LoRa (M5Stack Cardputer-Adv)
+# :shark: Bruce — Custom Build: ADV 3in1 / Cap CC1101 (M5Stack Cardputer-Adv)
 
-> **This is a custom fork of Bruce firmware** with specific support for the **M5Stack Cardputer-Adv** and its RF expansion modules (Cap CC1101 / Cap LoRa SX1262).
-> Branch: `cap-cc1101` · Fork by [@JoaoSantosBH](https://github.com/JoaoSantosBH)
+> **Custom fork of Bruce firmware** com suporte específico para o **M5Stack Cardputer-Adv** e os seus módulos RF.
+> Fork by [@JoaoSantosBH](https://github.com/JoaoSantosBH)
+
+| Branch | Hardware alvo | Estado |
+|---|---|---|
+| `cap-cc1101` | Cap CC1101 (M5-U219) + NFC ST25R3916 | ✅ Produção |
+| `adv3in1` | JosephCGS ADV 3in1 (CC1101 + LoRa SX1262 + NRF24) | ✅ Produção |
+
+**Compilar:** `pio run -e m5stack-cardputer` → gera `BruceCustomJomar.jomar`
 
 ---
 
-## Customizações / Custom Features
+## Funcionalidades desta branch (adv3in1)
+
+### LoRa — Chat com CardputerZero
+
+Comunicação bidirecional entre o Bruce ADV 3in1 e o app LoRa nativo do CardputerZero, via preset dedicado.
+
+**LoRa → Change Preset → CardputerZero** configura automaticamente:
+- 904,75 MHz (BR_902), SF12, BW 125 kHz, CR 4/5, preamble 20, sync `0x34`
+- Formato de mensagem compatível com o protocolo `[0x80|nicklen][nick][texto]`
+- Volta ao preset **Bruce** para continuar a comunicar com outros Bruces
+
+Histórico de chat: buffer circular de 30 mensagens, ficheiro `/chats.txt` no LittleFS nunca excede 30 linhas.
+
+Ver [`docs/LORA_BRUCE_CARDPUTERZERO.md`](./docs/LORA_BRUCE_CARDPUTERZERO.md) para o patch completo e checklist de testes.
+
+---
+
+### ADV 3in1 — G8/G9 Multiplexing
+
+O board JosephCGS partilha G8/G9 entre o teclado TCA8418, o codec ES8311 e o NRF24. Resolvido com reference counting (`i2c_window_depth`) — cada acesso Wire1 abre uma janela breve sem bloquear o `InputHandler`.
+
+---
+
+## Funcionalidades comuns (ambas as branches)
 
 ### Hardware Profile Selection
 
-Seleccione o módulo RF encaixado no Cardputer-Adv directamente no menu principal, sem precisar editar ficheiros ou reiniciar.
+Selecciona o módulo RF directamente no menu principal, sem editar ficheiros ou reiniciar.
 
-| Perfil | Módulo | CS | GDO0 |
+| # | Perfil | Módulo | Estado |
 |---|---|---|---|
-| Cap CC1101 | M5-U219 (CC1101 + NFC) | G5 | G15 |
-| Cap LoRa | SX1262 (beta) | G5 | — |
-| Stock | Shield de terceiros | G13 | G5 |
+| 0 | Cap CC1101 | M5-U219 (CC1101 + NFC ST25R3916) | ✅ |
+| 1 | Cap LoRa | SX1262 | Beta |
+| 2 | Stock | Shield de terceiros | ✅ |
+| 3 | Grove GPS v1.1 | MAX2659, G1/G2 | ✅ |
+| 4 | ADV 3in1 | JosephCGS (CC1101+LoRa+NRF24) | ✅ |
 
-O perfil é guardado em NVS e sobrevive a reboots e reflash.
+Perfil persistido em NVS — sobrevive a reboots e reflash.
 
 <p align="center">
   <img src="./docs/screen_main_menu_profile.svg" width="320" alt="Menu principal com ícone Profile"/>
@@ -105,25 +137,39 @@ esptool.py --port /dev/ttyUSB0 write_flash 0x00000 BruceCustomJomar.jomar
 
 ### Opção 2 — SD Card (M5Launcher)
 
-1. Renomeia `BruceCustomJomar.jomar` para `firmware.bin`
+1. Renomeia `BruceCustomJomar.jomar` para `BruceCustom3x1.bin` (ou outro nome à tua escolha)
 2. Copia para a raiz do cartão SD
-3. No Cardputer, segura **G0** (tecla `\`) enquanto liga para entrar no modo de update pelo SD
+3. Abre o M5Launcher e seleciona o ficheiro
 
 ### Opção 3 — Build local
 
 ```sh
 git clone https://github.com/JoaoSantosBH/capCC1101-m5stack.git
 cd capCC1101-m5stack
+
+# Para o ADV 3in1:
+git checkout adv3in1
+
+# Para o Cap CC1101:
 git checkout cap-cc1101
+
 pio run -e m5stack-cardputer
 ```
+
+### SD Card — Ficheiros de suporte
+
+A pasta [`sdcard/`](./sdcard/) contém ficheiros de configuração para copiar para a raiz do SD:
+
+- `wifi.conf.example` → renomeia para `wifi.conf` e preenche as credenciais (ligação WiFi automática)
 
 ---
 
 ## Documentação
 
-- [`docs/CUSTOMIZACOES.md`](./docs/CUSTOMIZACOES.md) — referência completa de todas as alterações
-- [`docs/CAP_CC1101_CONTEXT.md`](./docs/CAP_CC1101_CONTEXT.md) — contexto do projecto e histórico
+- [`docs/resumo.md`](./docs/resumo.md) — **ponto de entrada** com estado actual de todas as features
+- [`docs/CUSTOMIZACOES.md`](./docs/CUSTOMIZACOES.md) — referência detalhada de todas as alterações
+- [`docs/LORA_BRUCE_CARDPUTERZERO.md`](./docs/LORA_BRUCE_CARDPUTERZERO.md) — patch LoRa CardputerZero com checklist de testes
+- [`docs/CAP_CC1101_CONTEXT.md`](./docs/CAP_CC1101_CONTEXT.md) — contexto do Cap CC1101
 
 ---
 
